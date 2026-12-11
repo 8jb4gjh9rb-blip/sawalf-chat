@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>سوالف | دردشة عشوائية سعودية</title>
+  <style>
+    *{box-sizing:border-box} body{margin:0;font-family:Tahoma,Arial,sans-serif;background:#08120e;color:#f5f7f5;min-height:100vh;display:grid;place-items:center;padding:18px}
+    .app{width:min(100%,520px);background:#10221a;border:1px solid #244635;border-radius:24px;padding:24px;box-shadow:0 20px 60px #0006}
+    .brand{text-align:center;font-size:34px;font-weight:800;color:#65d69a;margin:4px}.sub{text-align:center;color:#b5c9bd;margin:0 0 22px}
+    .status{background:#0a1711;border:1px solid #294936;border-radius:14px;padding:14px;text-align:center;color:#d8e9de;min-height:50px;margin:16px 0}
+    .chat{height:300px;overflow:auto;background:#0a1711;border:1px solid #294936;border-radius:16px;padding:12px;margin:12px 0}
+    .bubble{background:#1b3829;padding:10px 13px;border-radius:14px;margin:8px 0;max-width:85%;overflow-wrap:anywhere}.mine{background:#28543d;margin-right:auto}
+    button,input{font:inherit;border-radius:12px;border:0;padding:13px}button{cursor:pointer;font-weight:bold}
+    .primary{background:#54c889;color:#062012;width:100%;font-size:17px}.secondary{background:#294936;color:white}.danger{background:#713a3a;color:white}
+    .row{display:flex;gap:8px;margin-top:10px}.row input{min-width:0;flex:1;background:#f3f7f4;color:#111}.row button{background:#54c889;color:#062012}
+    .actions{display:flex;gap:8px}.actions button{flex:1}.hidden{display:none!important}.note{font-size:12px;color:#9db5a6;line-height:1.7;margin-top:16px}
+  </style>
+</head>
+<body>
+<main class="app">
+  <div class="brand">سوالف 🇸🇦</div>
+  <p class="sub">غريب اليوم، يمكن تصير بينكم سالفة حلوة</p>
+  <div id="status" class="status">اضغط ابدأ واسمح بالوصول للموقع للتحقق من وجودك داخل السعودية.</div>
+  <button id="start" class="primary">ابدأ السوالف</button>
+  <section id="chatArea" class="hidden">
+    <div id="chat" class="chat" aria-live="polite"></div>
+    <div class="row"><input id="message" maxlength="1000" placeholder="اكتب رسالتك..." autocomplete="off"><button id="send">إرسال</button></div>
+    <div class="actions" style="margin-top:10px">
+      <button id="skip" class="secondary">سكب ↻</button>
+      <button id="report" class="danger">إبلاغ</button>
+    </div>
+  </section>
+  <p class="note">الدردشة مجهولة ولا تعرض اسمك أو رقمك. لا تشارك معلوماتك الشخصية. لا ترسل صورًا أو بيانات خاصة. الموقع تجريبي ويحتاج استكمال أنظمة الأمان والخصوصية قبل الإطلاق العام.</p>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+const $ = id => document.getElementById(id);
+let inChat = false;
+function status(t){ $("status").textContent=t; }
+function addMessage(t,mine=false){
+  const d=document.createElement("div"); d.className="bubble"+(mine?" mine":""); d.textContent=t;
+  $("chat").appendChild(d); $("chat").scrollTop=$("chat").scrollHeight;
+}
+function beginLocation(){
+  if(!navigator.geolocation){status("متصفحك لا يدعم تحديد الموقع.");return;}
+  status("نتحقق من موقعك داخل السعودية...");
+  navigator.geolocation.getCurrentPosition(pos=>{
+    socket.emit("verify-location",{latitude:pos.coords.latitude,longitude:pos.coords.longitude},res=>{
+      if(res && res.ok){status("تم التحقق. جاري البحث عن شخص...");socket.emit("find-partner");}
+      else status("هذه النسخة تسمح بالمطابقة داخل نطاق السعودية فقط. تحقق من إعدادات الموقع.");
+    });
+  },()=>status("لازم تسمح بالوصول للموقع حتى نتحقق من وجودك داخل السعودية."),{enableHighAccuracy:false,timeout:10000});
+}
+$("start").onclick=beginLocation;
+$("send").onclick=send;
+$("message").addEventListener("keydown",e=>{if(e.key==="Enter")send();});
+function send(){const t=$("message").value.trim();if(!t||!inChat)return;socket.emit("chat-message",t);addMessage(t,true);$("message").value="";}
+$("skip").onclick=()=>{inChat=false;$("chatArea").classList.add("hidden");$("chat").innerHTML="";status("جاري البحث عن شخص جديد...");socket.emit("skip");};
+$("report").onclick=()=>{socket.emit("report");status("تم استلام البلاغ التجريبي.");};
+socket.on("searching",()=>status("ندور لك على شخص يسولف معك..."));
+socket.on("match-found",()=>{status("لقينا لك شخص! اضغط قبول لبدء المحادثة.");$("start").textContent="قبول المحادثة";$("start").onclick=()=>socket.emit("accept-match");$("start").classList.remove("hidden");});
+socket.on("waiting-accept",()=>status("بانتظار قبول الطرف الثاني..."));
+socket.on("chat-started",()=>{inChat=true;$("start").classList.add("hidden");$("chatArea").classList.remove("hidden");$("chat").innerHTML="";status("بدأت السالفة! أنت تتحدث مع مجهول.");addMessage("تم الاتصال. ابدأوا السوالف 👋");});
+socket.on("chat-message",d=>addMessage(d.text));
+socket.on("partner-left",()=>{inChat=false;$("chatArea").classList.add("hidden");$("start").classList.remove("hidden");$("start").textContent="ابحث عن شخص";$("start").onclick=beginLocation;status("انتهت المحادثة. تقدر تبدأ من جديد.");});
+socket.on("location-required",()=>status("تحقق من موقعك أولاً."));
+socket.on("location-rejected",()=>status("تعذر التحقق من وجودك داخل السعودية."));
+socket.on("report-received",()=>status("وصل بلاغك التجريبي."));
+</script>
+</body>
+</html>
